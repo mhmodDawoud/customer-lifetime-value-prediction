@@ -1,27 +1,11 @@
 USE EcommerceDB;
 GO
 
-/*
-Purpose:
-- Create one row per customer for descriptive analysis and RFM.
-- The reference date is the day after the last observed transaction date
-  in the dataset (2020-09-23 based on the previously validated range).
-- Change @ReferenceDate if the source data changes.
-
-Definitions:
-- Recency: days from last purchase date to reference date.
-- Frequency: distinct purchase dates, not order count.
-- Monetary: sum of transaction price values.
-- Average row price: average price per transaction row, not average order value.
-*/
-
+/* The source project used 2020-09-23, the day after its last transaction. */
 DECLARE @ReferenceDate DATE = '2020-09-23';
 
 IF OBJECT_ID('dbo.customer_features_rfm', 'U') IS NOT NULL
     DROP TABLE dbo.customer_features_rfm;
-GO
-
-DECLARE @ReferenceDate DATE = '2020-09-23';
 
 WITH CustomerFeatures AS
 (
@@ -35,7 +19,7 @@ WITH CustomerFeatures AS
         MIN(t_dat) AS first_purchase_date,
         MAX(t_dat) AS last_purchase_date,
         COUNT(DISTINCT sales_channel_id) AS channels_used
-    FROM dbo.transactions
+    FROM dbo.transactions_slim
     WHERE t_dat < @ReferenceDate
     GROUP BY customer_id
 )
@@ -58,11 +42,9 @@ SELECT
     c.FN
 INTO dbo.customer_features_rfm
 FROM CustomerFeatures AS cf
-LEFT JOIN dbo.customers AS c
-    ON c.customer_id = cf.customer_id;
+LEFT JOIN dbo.customers AS c ON c.customer_id = cf.customer_id;
 GO
 
--- Review output and row count.
 SELECT COUNT_BIG(*) AS customer_feature_rows
 FROM dbo.customer_features_rfm;
 GO
@@ -72,8 +54,19 @@ FROM dbo.customer_features_rfm
 ORDER BY monetary DESC;
 GO
 
--- RFM quintile scores. NTILE creates relative groups; 5 is best for all
--- three scores after reversing Recency (lower recency is better).
+SELECT
+    MIN(frequency_purchase_days) AS min_frequency,
+    MAX(frequency_purchase_days) AS max_frequency,
+    MIN(recency_days) AS min_recency,
+    MAX(recency_days) AS max_recency,
+    MIN(monetary) AS min_monetary,
+    MAX(monetary) AS max_monetary,
+    AVG(CAST(frequency_purchase_days AS FLOAT)) AS avg_frequency,
+    AVG(CAST(recency_days AS FLOAT)) AS avg_recency,
+    AVG(CAST(monetary AS FLOAT)) AS avg_monetary
+FROM dbo.customer_features_rfm;
+GO
+
 IF OBJECT_ID('dbo.customer_rfm_scores', 'U') IS NOT NULL
     DROP TABLE dbo.customer_rfm_scores;
 GO
@@ -105,16 +98,43 @@ GO
 
 SELECT TOP (100) *
 FROM dbo.customer_rfm_scores
-ORDER BY
-    recency_score + frequency_score + monetary_score DESC,
-    monetary DESC;
+ORDER BY recency_score + frequency_score + monetary_score DESC, monetary DESC;
 GO
 
--- Distribution of RFM score combinations.
 SELECT
     rfm_segment_code,
     COUNT_BIG(*) AS customers
 FROM dbo.customer_rfm_scores
 GROUP BY rfm_segment_code
 ORDER BY customers DESC;
+GO
+
+SELECT
+    recency_score,
+    MIN(recency_days) AS min_recency,
+    MAX(recency_days) AS max_recency,
+    AVG(CAST(recency_days AS FLOAT)) AS avg_recency
+FROM dbo.customer_rfm_scores
+GROUP BY recency_score
+ORDER BY recency_score DESC;
+GO
+
+SELECT
+    frequency_score,
+    MIN(frequency_purchase_days) AS min_frequency,
+    MAX(frequency_purchase_days) AS max_frequency,
+    AVG(CAST(frequency_purchase_days AS FLOAT)) AS avg_frequency
+FROM dbo.customer_rfm_scores
+GROUP BY frequency_score
+ORDER BY frequency_score;
+GO
+
+SELECT
+    monetary_score,
+    MIN(monetary) AS min_monetary,
+    MAX(monetary) AS max_monetary,
+    AVG(CAST(monetary AS FLOAT)) AS avg_monetary
+FROM dbo.customer_rfm_scores
+GROUP BY monetary_score
+ORDER BY monetary_score;
 GO

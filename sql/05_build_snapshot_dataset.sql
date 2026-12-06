@@ -1,38 +1,18 @@
 /*
-File: 08_repeat_purchase_and_value_prediction_dataset.sql
-
 Purpose:
-Create a customer-snapshot dataset for:
-1) Repeat purchase classification (at least one transaction row in the next 30 days)
-2) Total purchase value regression (sum of normalized price in the next 30 days)
-3) Average purchase value regression (total normalized spend divided by distinct
-   purchase days in the next 30 days; a purchase-day proxy, NOT true average order
-   value because the source has no order_id)
+    Build the monthly customer-snapshot dataset for 30-day purchase and value
+    prediction. This script preserves the existing feature and target windows.
 
-Source:
-dbo.transactions_full
+Feature window: [snapshot_date - 365 days, snapshot_date)
+Target window:  [snapshot_date, snapshot_date + 30 days)
+Snapshots:      first day of each month, 2019-09-01 through 2020-08-01
 
-Feature window:
-365 calendar days immediately BEFORE each snapshot date:
-    t_dat >= DATEADD(DAY, -365, snapshot_date)
-    t_dat < snapshot_date
+Only customers with at least one transaction in the preceding 365-day feature
+window are included. Customer attributes come from the single customers table;
+they are not historical as-of-snapshot attributes.
 
-Target window:
-30 calendar days STARTING on the snapshot date:
-    t_dat >= snapshot_date
-    t_dat < DATEADD(DAY, 30, snapshot_date)
-
-Snapshots:
-First day of each month from 2019-09-01 through 2020-08-01.
-
-Important:
-- Run this after dbo.transactions_full has been created and validated.
-- The script drops and recreates dbo.repeat_purchase_dataset.
-- It processes one snapshot at a time to avoid building one enormous range join.
-- This can still take time because transactions_full contains ~31.8 million rows.
-- price in the H&M dataset is normalized, not a real currency amount.
-- Customers are included in a snapshot only if they had at least one transaction
-  during the previous 365-day feature window.
+The SQL target any_purchase_30d means at least one transaction row. Model 3's
+repeat-purchase target is separately defined in Python as purchase_days_30d > 1.
 */
 
 USE EcommerceDB;
@@ -48,16 +28,16 @@ GO
 CREATE TABLE dbo.repeat_purchase_dataset
 (
     customer_id                  VARCHAR(64) NOT NULL,
-    snapshot_date                 DATE NOT NULL,
+    snapshot_date                DATE NOT NULL,
 
-    -- Customer information known by the snapshot date
+    -- Customer attributes from the source's single customer profile table.
     age                           TINYINT NULL,
     club_member_status            NVARCHAR(50) NULL,
     fashion_news_frequency        NVARCHAR(50) NULL,
     active_flag                   FLOAT NULL,
     fn_flag                       FLOAT NULL,
 
-    -- Features calculated ONLY from the previous 365 days
+    -- Features calculated only from the previous 365 days.
     transaction_rows_365d         BIGINT NOT NULL,
     purchase_days_365d            INT NOT NULL,
     total_spend_365d              DECIMAL(19,8) NOT NULL,
@@ -68,13 +48,13 @@ CREATE TABLE dbo.repeat_purchase_dataset
     channel_2_rows_365d           BIGINT NOT NULL,
     channel_1_ratio_365d           DECIMAL(10,6) NULL,
 
-    -- Targets calculated ONLY from the following 30 days
-    repeat_purchase_30d            BIT NOT NULL,
-    purchase_value_30d             DECIMAL(19,8) NOT NULL,
-    avg_purchase_value_30d         DECIMAL(19,8) NULL,
-    purchase_rows_30d              BIGINT NOT NULL,
-    purchase_days_30d              INT NOT NULL,
-    unique_articles_30d            INT NOT NULL,
+    -- Targets calculated only from the following 30 days.
+    any_purchase_30d              BIT NOT NULL,
+    purchase_value_30d            DECIMAL(19,8) NOT NULL,
+    avg_purchase_value_30d        DECIMAL(19,8) NULL,
+    purchase_rows_30d             BIGINT NOT NULL,
+    purchase_days_30d             INT NOT NULL,
+    unique_articles_30d           INT NOT NULL,
 
     CONSTRAINT PK_repeat_purchase_dataset
         PRIMARY KEY (customer_id, snapshot_date)
@@ -92,12 +72,6 @@ BEGIN
     (
         SELECT
             customer_id,
-            MAX(age) AS age,
-            MAX(club_member_status) AS club_member_status,
-            MAX(fashion_news_frequency) AS fashion_news_frequency,
-            MAX(Active) AS active_flag,
-            MAX(FN) AS fn_flag,
-
             COUNT_BIG(*) AS transaction_rows_365d,
             COUNT(DISTINCT t_dat) AS purchase_days_365d,
             SUM(CAST(price AS DECIMAL(19,8))) AS total_spend_365d,
@@ -108,7 +82,7 @@ BEGIN
                 AS channel_1_rows_365d,
             SUM(CASE WHEN sales_channel_id = 2 THEN CONVERT(BIGINT, 1) ELSE 0 END)
                 AS channel_2_rows_365d
-        FROM dbo.transactions_full
+        FROM dbo.transactions_slim
         WHERE t_dat >= DATEADD(DAY, -365, @SnapshotDate)
           AND t_dat < @SnapshotDate
         GROUP BY customer_id
@@ -121,7 +95,7 @@ BEGIN
             COUNT(DISTINCT t_dat) AS purchase_days_30d,
             SUM(CAST(price AS DECIMAL(19,8))) AS purchase_value_30d,
             COUNT(DISTINCT article_id) AS unique_articles_30d
-        FROM dbo.transactions_full
+        FROM dbo.transactions_slim
         WHERE t_dat >= @SnapshotDate
           AND t_dat < DATEADD(DAY, 30, @SnapshotDate)
         GROUP BY customer_id
@@ -133,17 +107,17 @@ BEGIN
         transaction_rows_365d, purchase_days_365d, total_spend_365d,
         avg_row_price_365d, unique_articles_365d, recency_days,
         channel_1_rows_365d, channel_2_rows_365d, channel_1_ratio_365d,
-        repeat_purchase_30d, purchase_value_30d, avg_purchase_value_30d,
+        any_purchase_30d, purchase_value_30d, avg_purchase_value_30d,
         purchase_rows_30d, purchase_days_30d, unique_articles_30d
     )
     SELECT
         f.customer_id,
         @SnapshotDate,
-        f.age,
-        f.club_member_status,
-        f.fashion_news_frequency,
-        f.active_flag,
-        f.fn_flag,
+        c.age,
+        c.club_member_status,
+        c.fashion_news_frequency,
+        c.Active,
+        c.FN,
 
         f.transaction_rows_365d,
         f.purchase_days_365d,
@@ -154,33 +128,29 @@ BEGIN
         f.channel_1_rows_365d,
         f.channel_2_rows_365d,
         CAST(
-            1.0 * f.channel_1_rows_365d /
-            NULLIF(f.transaction_rows_365d, 0)
+            1.0 * f.channel_1_rows_365d / NULLIF(f.transaction_rows_365d, 0)
             AS DECIMAL(10,6)
         ),
 
         CAST(CASE WHEN t.customer_id IS NULL THEN 0 ELSE 1 END AS BIT),
         CAST(COALESCE(t.purchase_value_30d, 0) AS DECIMAL(19,8)),
-
-        -- Proxy for average purchase value: total spend / distinct purchase days.
-        -- NULL means no purchase day exists. This is NOT true average order value.
+        -- Proxy for average value per purchase day, not average order value.
         CAST(
             t.purchase_value_30d / NULLIF(t.purchase_days_30d, 0)
             AS DECIMAL(19,8)
         ),
-
         COALESCE(t.purchase_rows_30d, 0),
         COALESCE(t.purchase_days_30d, 0),
         COALESCE(t.unique_articles_30d, 0)
     FROM FeatureAgg AS f
-    LEFT JOIN TargetAgg AS t
-        ON f.customer_id = t.customer_id;
+    LEFT JOIN TargetAgg AS t ON t.customer_id = f.customer_id
+    LEFT JOIN dbo.customers AS c ON c.customer_id = f.customer_id;
 
     SET @SnapshotDate = DATEADD(MONTH, 1, @SnapshotDate);
 END;
 GO
 
--- Basic validation
+/* Basic output summary. */
 SELECT
     COUNT_BIG(*) AS dataset_rows,
     COUNT(DISTINCT customer_id) AS unique_customers,
@@ -190,42 +160,28 @@ SELECT
 FROM dbo.repeat_purchase_dataset;
 GO
 
--- Classification target distribution
 SELECT
-    repeat_purchase_30d,
+    any_purchase_30d,
     COUNT_BIG(*) AS customer_snapshot_rows,
-    CAST(
-        100.0 * COUNT_BIG(*) /
-        SUM(COUNT_BIG(*)) OVER ()
-        AS DECIMAL(6,2)
-    ) AS percentage
+    CAST(100.0 * COUNT_BIG(*) / SUM(COUNT_BIG(*)) OVER () AS DECIMAL(6,2)) AS percentage
 FROM dbo.repeat_purchase_dataset
-GROUP BY repeat_purchase_30d
-ORDER BY repeat_purchase_30d;
+GROUP BY any_purchase_30d
+ORDER BY any_purchase_30d;
 GO
 
--- Regression target summary: total value for all customer-snapshot rows
 SELECT
     COUNT_BIG(*) AS total_rows,
-    SUM(CASE WHEN repeat_purchase_30d = 1 THEN 1 ELSE 0 END) AS purchasing_rows,
     MIN(purchase_value_30d) AS min_total_value,
     AVG(purchase_value_30d) AS avg_total_value,
     MAX(purchase_value_30d) AS max_total_value
 FROM dbo.repeat_purchase_dataset;
 GO
 
--- Average purchase-day value proxy is defined only for customer-snapshot rows with purchases
 SELECT
     COUNT_BIG(avg_purchase_value_30d) AS rows_with_defined_average,
     MIN(avg_purchase_value_30d) AS min_average_value,
     AVG(avg_purchase_value_30d) AS avg_average_value,
     MAX(avg_purchase_value_30d) AS max_average_value
 FROM dbo.repeat_purchase_dataset
-WHERE repeat_purchase_30d = 1;
-GO
-
--- Preview
-SELECT TOP (100) *
-FROM dbo.repeat_purchase_dataset
-ORDER BY snapshot_date, customer_id;
+WHERE any_purchase_30d = 1;
 GO
