@@ -28,3 +28,5 @@ models/*
 !models/.gitkeep
 *.pkl
 *.joblib
+# Deployment model artifact (keep outside Git; it is needed locally to run the API)
+deployment/artifacts/model2_xgb.json
