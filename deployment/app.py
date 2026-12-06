@@ -3,9 +3,8 @@ from contextlib import asynccontextmanager
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
-
 from predictor import Predictor
+from pydantic import BaseModel, Field
 
 state: dict = {}
 
@@ -36,7 +35,9 @@ class Customer(BaseModel):
     recency_days: Optional[float] = Field(None, ge=0)
     channel_1_rows_365d: Optional[float] = Field(None, ge=0)
     channel_2_rows_365d: Optional[float] = Field(None, ge=0)
-    channel_1_ratio_365d: Optional[float] = Field(None, ge=0, le=1, description="لو فاضي بيتحسب تلقائيًا")
+    channel_1_ratio_365d: Optional[float] = Field(
+        None, ge=0, le=1, description="لو فاضي بيتحسب تلقائيًا"
+    )
 
     model_config = {
         "json_schema_extra": {
@@ -81,7 +82,7 @@ def predict(customer: Customer):
     try:
         return state["predictor"].predict([customer.model_dump()])[0]
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Prediction failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Prediction failed: {e}") from e
 
 
 @app.post("/predict/batch")
@@ -90,4 +91,4 @@ def predict_batch(req: BatchRequest):
         records = [c.model_dump() for c in req.customers]
         return {"count": len(records), "predictions": state["predictor"].predict(records)}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Prediction failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Prediction failed: {e}") from e
