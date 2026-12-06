@@ -1,8 +1,11 @@
-pandas
-numpy
-matplotlib
-seaborn
-scikit-learn
-xgboost
-streamlit
-plotly
+# Current reproducible setup pins; the saved notebook does not record its
+# original package versions, so these are not asserted to be its historical env.
+kaggle==2.2.5
+joblib==1.6.0
+matplotlib==3.11.2
+numpy==2.5.5
+pandas==3.1.2
+scikit-learn==1.9.1
+seaborn==0.13.2
+streamlit==1.68.0
+xgboost==3.4.1
