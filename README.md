@@ -95,6 +95,20 @@ streamlit run app/app.py
 
 The app previews the processed snapshot and included catalog sample. Prediction controls appear only after the modeling notebook writes both expected local artifacts. Load only model artifacts you created and trust because `joblib` files can execute code when loaded.
 
+### Optional deployment API bundle
+
+The separate `deployment/` folder contains a FastAPI prediction API and a Streamlit inference interface that load the supplied deployment models. Use a separate Python 3.13 environment for this bundle; its pinned model dependencies differ from the main project's Python 3.12 environment. From the repository root, run:
+
+```powershell
+Set-Location deployment
+py -3.13 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Open a second terminal, change to `deployment/`, activate `.venv`, then run `streamlit run streamlit_app.py`. The API exposes `/health`, `/metadata`, `/predict`, and `/predict/batch`. Model files are excluded from Git, so a fresh clone needs trusted copies of the deployment artifacts before either interface can load predictions. Do not load model files from an untrusted source.
+
 Run automated checks with:
 
 ```powershell
@@ -110,8 +124,11 @@ data/processed/   SQL-exported snapshots (ignored)
 data/sample/      Small catalog sample committed for inspection
 sql/              Ordered SQL Server workflow
 notebooks/        EDA, feature review, and modeling
+notebooks/archive/ Historical full notebook, retained for reference only
 src/              Reusable Python data, feature, training, and evaluation functions
 app/              Streamlit preview and optional inference form
+deployment/       Separate FastAPI and Streamlit inference bundle
+docs/             Project documentation and discussion notes
 scripts/          Data download helper
 models/           Local model artifacts (ignored)
 tests/            Unit tests for data, preprocessing, splits, and metrics
@@ -129,3 +146,4 @@ Project team members and roles were not present in the repository files reviewed
 - Confirm the project authors, team member names, and license choice before adding a `LICENSE` file.
 - Check whether the static customer profile fields can be replaced with as-of-snapshot values to avoid using profile information that may have changed after each snapshot.
 - Confirm the intended deployment setup and screenshots if a hosted dashboard is part of the discussion.
+- Confirm the deployment artifact storage/transfer plan; model binaries are intentionally excluded from Git.
