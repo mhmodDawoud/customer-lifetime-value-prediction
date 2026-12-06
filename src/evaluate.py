@@ -43,7 +43,11 @@ def evaluate_classifier(
         "f1_weighted": float(
             f1_score(labels, predictions, average="weighted", zero_division=0)
         ),
-        "roc_auc": float(roc_auc_score(labels, scores)) if np.unique(labels).size == 2 else float("nan"),
+        "roc_auc": (
+            float(roc_auc_score(labels, scores))
+            if np.unique(labels).size == 2
+            else float("nan")
+        ),
         "pr_auc": float(average_precision_score(labels, scores)),
         "top_decile_lift": float(top_decile_lift),
     }

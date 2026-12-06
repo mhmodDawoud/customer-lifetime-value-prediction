@@ -5,7 +5,6 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-
 NUMERICAL_FEATURES: list[str] = [
     "age",
     "transaction_rows_365d",

@@ -4,12 +4,11 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
-from sklearn.pipeline import Pipeline
 import streamlit as st
+from sklearn.pipeline import Pipeline
 
 from src.data import DEFAULT_DATA_PATH, PROJECT_ROOT, load_repeat_purchase_dataset
 from src.features import CATEGORICAL_FEATURES, FEATURES, NUMERICAL_FEATURES
-
 
 SAMPLE_PATH = PROJECT_ROOT / "data" / "sample" / "articles_sample.csv"
 MODEL_DIR = PROJECT_ROOT / "models"
