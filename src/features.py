@@ -1,4 +1,4 @@
-"""Feature definitions and preprocessing used by the modeling notebook."""
+"""Historical predictors and their preprocessing pipeline."""
 
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
@@ -28,14 +28,14 @@ FEATURES: list[str] = NUMERICAL_FEATURES + CATEGORICAL_FEATURES
 
 
 def build_preprocessor() -> ColumnTransformer:
-    """Build the original median/standard-scale/one-hot preprocessing steps."""
-    numerical_transformer = Pipeline(
+    """Create the original median-impute, scale, and one-hot pipeline."""
+    numerical = Pipeline(
         steps=[
             ("imputer", SimpleImputer(strategy="median")),
             ("scaler", StandardScaler()),
         ]
     )
-    categorical_transformer = Pipeline(
+    categorical = Pipeline(
         steps=[
             ("imputer", SimpleImputer(strategy="most_frequent")),
             ("encoder", OneHotEncoder(handle_unknown="ignore")),
@@ -43,7 +43,7 @@ def build_preprocessor() -> ColumnTransformer:
     )
     return ColumnTransformer(
         transformers=[
-            ("num", numerical_transformer, NUMERICAL_FEATURES),
-            ("cat", categorical_transformer, CATEGORICAL_FEATURES),
+            ("num", numerical, NUMERICAL_FEATURES),
+            ("cat", categorical, CATEGORICAL_FEATURES),
         ]
     )

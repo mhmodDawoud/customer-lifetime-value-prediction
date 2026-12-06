@@ -1,1 +1,1 @@
-"""Reusable code for the customer value and purchase prediction project."""
+"""Reusable data and modeling code for the H&M customer value project."""
