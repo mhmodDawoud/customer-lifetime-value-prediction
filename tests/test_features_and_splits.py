@@ -23,7 +23,10 @@ def test_preprocessor_handles_missing_values_and_unseen_categories():
     test_result = preprocessor.transform(test)
 
     assert train_result.shape[1] == test_result.shape[1]
-    assert np.isfinite(train_result.toarray() if hasattr(train_result, "toarray") else train_result).all()
+    dense_result = (
+        train_result.toarray() if hasattr(train_result, "toarray") else train_result
+    )
+    assert np.isfinite(dense_result).all()
 
 
 def test_grouped_split_keeps_customers_in_one_partition():

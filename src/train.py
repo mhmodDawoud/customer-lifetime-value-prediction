@@ -14,7 +14,6 @@ from xgboost import XGBClassifier
 
 from src.features import build_preprocessor
 
-
 ClassifierName = Literal["logistic_regression", "random_forest", "xgboost"]
 
 
