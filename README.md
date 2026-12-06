@@ -1,326 +1,131 @@
-# 🛒 E-Commerce Customer Value & Purchase Prediction
+# E-Commerce Customer Value and Purchase Prediction
 
-## 📖 Overview
+SQL and Python workflows for customer purchase and 30-day purchase-value prediction using H&M transaction data.
 
-In today's highly competitive e-commerce landscape, understanding customer behavior is essential for sustainable business growth. Organizations generate massive amounts of transactional data daily, yet many struggle to transform that data into actionable insights.
+## What this project predicts
 
-**E-Commerce Customer Value & Purchase Prediction** is an AI-powered analytics platform developed to predict customer lifetime value and future purchasing behavior using advanced Machine Learning techniques. The system enables businesses to identify high-value customers, forecast future transactions, optimize marketing strategies, and improve customer retention.
+The SQL snapshot is one row per customer and monthly snapshot date. Features summarize the prior 365 days; targets summarize the following 30 days.
 
-This project was developed as a **Graduation Project** in the field of **Artificial Intelligence and Data Analytics**, demonstrating the practical application of predictive analytics in real-world business environments.
+- **Any purchase:** whether at least one transaction row appears in the next 30 days (`any_purchase_30d`).
+- **Repeat purchase:** whether the customer purchases on more than one distinct day in the next 30 days (`purchase_days_30d > 1`).
+- **Purchase value:** the sum of the dataset's normalized item prices in the next 30 days (`purchase_value_30d`). This is not currency-valued customer lifetime value.
 
----
+The source has no order ID, so a transaction row represents an item-level record and a distinct purchase day is only a repeat-occasion proxy. Only customers with at least one transaction in the previous 365 days enter a snapshot. Customer profile fields come from one static customer table, so their historical values as of each snapshot are unavailable.
 
-# 🎯 Project Objectives
+## Saved historical results
 
-The main objectives of this project are:
+These numbers are copied from outputs saved in the original notebook. That notebook used `GroupShuffleSplit`, so customers were kept apart, but snapshots from the same dates were present on both sides. They are historical results, not a future-time backtest or results from the chronological workflow now in `notebooks/03_modeling.ipynb`. The original notebook did not record package versions.
 
-- Predict Customer Lifetime Value (CLV).
-- Estimate the likelihood of future purchases.
-- Identify high-value customers.
-- Segment customers based on purchasing behavior.
-- Enhance customer retention strategies.
-- Support data-driven marketing decisions.
-- Improve revenue forecasting accuracy.
-- Deliver business insights through interactive visualization.
+| Original experiment | Saved metric values |
+| --- | --- |
+| Model 1, Random Forest | Weighted F1: 0.748681; ROC-AUC: 0.778730 |
+| Model 2, value regression | R²: 0.196710; MAE: 0.039604 |
+| Model 3, tuned Random Forest | Weighted F1: 0.915602; ROC-AUC: 0.823919 |
+| Model 3, threshold 0.5 | Positive-class F1: 0.336336; precision: 0.231830; recall: 0.612396; ROC-AUC: 0.823919 |
 
----
+For the saved Model 3 threshold-0.5 result, 5,792 of 83,624 rows were positive. These metrics should be interpreted with the split and target definitions from the original notebook in mind; they do not establish performance on future dates.
 
-# 🚨 Problem Statement
+### Evaluation caveats
 
-E-commerce companies face significant challenges in understanding customer purchasing patterns and predicting future customer behavior.
+- Model 3 is imbalanced: positive rows were about 6.9% of the saved threshold-0.5 test output. Its weighted F1 is therefore not enough on its own; positive-class F1, precision, recall, and a business-selected threshold matter. The original tuning step maximized weighted F1, while the new temporal notebook selects a threshold by validation positive-class F1.
+- The new SQL workflow only creates snapshots through August 2020. Its current test partition is therefore one monthly snapshot; a broader time-based test needs later data or additional out-of-time windows.
+- A customer may occur in more than one temporal partition. This evaluates future snapshots for a population that may include known customers; it does not estimate performance on entirely new customers.
+- Current `customers.csv` profile fields are static. If age or status changed after an earlier snapshot, those fields may contain future information relative to that snapshot.
+- The old SQL workflow materialized a wide `dbo.transactions_full` table. The organized workflow uses `dbo.transactions_slim` with the same inner-join row filter; external queries that require the old wide object need a compatibility view or the old materialization step.
 
-Without predictive analytics, businesses often experience:
+## Data
 
-- Inefficient marketing campaigns.
-- Poor customer retention.
-- Inaccurate sales forecasting.
-- High customer acquisition costs.
-- Difficulty identifying valuable customers.
+The source is the [H&M Personalized Fashion Recommendations Kaggle competition](https://www.kaggle.com/competitions/h-and-m-personalized-fashion-recommendations/data). The competition's original task is to rank articles for each customer over a seven-day period using MAP@12. This repository instead explores customer-level purchase behavior and value, so its targets do not reproduce the competition objective. Kaggle access requires accepting the competition rules.
 
-This project addresses these challenges by leveraging machine learning algorithms to transform historical transaction data into future business intelligence.
+Large source and processed files are excluded from Git. The repository includes a small `articles.csv` sample for inspection; it is not enough to run the snapshot workflow. Download all three source files (`articles.csv`, `customers.csv`, and `transactions_train.csv`) before running SQL.
 
----
+## Setup
 
-# 💡 Proposed Solution
+Use Python 3.12, create a virtual environment, and install the pinned development dependencies (including JupyterLab):
 
-Our solution employs a complete Machine Learning pipeline that:
-
-1. Collects and processes customer transaction data.
-2. Extracts meaningful behavioral features.
-3. Trains predictive models for customer value estimation.
-4. Predicts future purchases and purchase probability.
-5. Generates business-oriented insights and visualizations.
-6. Supports strategic decision-making for marketing and customer relationship management.
-
----
-
-# ✨ Key Features
-
-### ✅ Customer Lifetime Value Prediction
-
-Estimate the future value of customers based on historical purchasing behavior.
-
-### ✅ Purchase Prediction
-
-Predict whether a customer is likely to make future purchases.
-
-### ✅ Customer Segmentation
-
-Classify customers into meaningful segments for targeted marketing.
-
-### ✅ Behavioral Analytics
-
-Analyze customer purchasing patterns and trends.
-
-### ✅ Interactive Dashboard
-
-Visualize customer insights and predictive results.
-
-### ✅ Business Intelligence Reporting
-
-Generate data-driven insights for decision-makers.
-
-### ✅ Data Preprocessing Pipeline
-
-Automated cleaning, transformation, and feature engineering.
-
-### ✅ Model Performance Evaluation
-
-Comprehensive evaluation using multiple performance metrics.
-
----
-
-# 🏗️ System Architecture
-
-```text
-                 E-Commerce Dataset
-                         │
-                         ▼
-                Data Preprocessing
-                         │
-                         ▼
-                Feature Engineering
-                         │
-                         ▼
-               Machine Learning Models
-                         │
-          ┌──────────────┴──────────────┐
-          ▼                             ▼
- Customer Value Prediction     Purchase Prediction
-          │                             │
-          └──────────────┬──────────────┘
-                         ▼
-                Business Intelligence
-                         │
-                         ▼
-                  Dashboard & Reports
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
 ```
 
----
+Configure Kaggle API credentials outside the repository using Kaggle's supported environment variables or its standard credentials file. `.env.example` lists the expected variable names, but the scripts do not load a `.env` file automatically. Do not commit credentials. Then download the source data:
 
-# 📂 Dataset Description
+```powershell
+python scripts/download_data.py
+```
 
-The dataset contains customer transaction information including:
+The downloader skips files already present. Use `python scripts/download_data.py --force` to request replacements. The generated CSVs remain local under `data/raw/` and are ignored by Git.
 
-| Feature             | Description                         |
-| ------------------- | ----------------------------------- |
-| Customer ID         | Unique identifier for each customer |
-| Invoice Number      | Transaction reference               |
-| Purchase Date       | Date of purchase                    |
-| Product Information | Purchased products                  |
-| Quantity            | Number of items purchased           |
-| Revenue             | Total transaction amount            |
-| Purchase Frequency  | Customer purchase patterns          |
-| Customer Activity   | Historical engagement metrics       |
+## Run the project
 
----
+### SQL Server workflow
 
-# 🔍 Exploratory Data Analysis (EDA)
+The SQL scripts target SQL Server 2017 or newer. Create an `EcommerceDB` database first. In SQL Server Management Studio, enable SQLCMD Mode and set `RAW_DATA_DIR` in `sql/00_create_tables.sql` to a path visible to the SQL Server service account. Alternatively, pass the SQLCMD variable when running the script. The SQL account needs permission to create tables and bulk load files.
 
-The following analyses are performed:
+Run scripts in order:
 
-- Sales distribution analysis
-- Revenue trend analysis
-- Top-selling products
-- Customer frequency analysis
-- Recency-Frequency-Monetary (RFM) analysis
-- Customer segmentation visualization
-- Correlation analysis
-- Outlier detection
+1. `sql/00_create_tables.sql` — create and bulk-load the three source tables.
+2. `sql/01_validate_sources.sql` — inspect row counts, nulls, keys, and unmatched IDs.
+3. `sql/02_duplicate_analysis.sql` — inspect duplicate rows and their spend impact.
+4. `sql/03_transactions_slim.sql` — create the narrow indexed transaction table.
+5. `sql/04_customer_rfm.sql` — build customer-level RFM summaries and scores.
+6. `sql/05_build_snapshot_dataset.sql` — build monthly features and 30-day targets.
+7. `sql/06_validate_snapshot_dataset.sql` — validate the snapshot output.
+8. `sql/07_customer_behavior_and_sales_analysis.sql` — run the retained customer, sales, and product analyses.
 
----
+Export `dbo.repeat_purchase_dataset` as a **headered CSV** to `data/processed/repeat_purchase_dataset.csv`. `sql/scratch/08_session_57_diagnostics.sql` contains a retained exploratory diagnostic query and is not part of the required run order.
 
-# ⚙️ Data Preprocessing
+### Notebooks and Streamlit
 
-The preprocessing pipeline includes:
+From the repository root, after exporting the processed CSV:
 
-- Handling missing values
-- Removing duplicate records
-- Outlier detection and treatment
-- Data normalization
-- Data transformation
-- Feature encoding
-- Feature scaling
-- Feature engineering
+```powershell
+jupyter lab
+```
 
----
+Run `notebooks/01_eda.ipynb`, then `notebooks/02_features.ipynb`, then `notebooks/03_modeling.ipynb`. The modeling notebook uses chronological train, validation, and test snapshots; preprocessing is fit inside training pipelines. It compares simple value baselines and selects models/thresholds using validation data. It writes local model artifacts under `models/` only when run.
 
-# 🤖 Machine Learning Models
+Start the dashboard with:
 
-The project evaluates multiple machine learning algorithms, including:
+```powershell
+streamlit run app/app.py
+```
 
-## Regression Models
+The app previews the processed snapshot and included catalog sample. Prediction controls appear only after the modeling notebook writes both expected local artifacts. Load only model artifacts you created and trust because `joblib` files can execute code when loaded.
 
-- Linear Regression
-- Random Forest Regressor
-- Gradient Boosting Regressor
-- XGBoost Regressor
+Run automated checks with:
 
-Used for:
+```powershell
+ruff check .
+pytest -q
+```
 
-- Customer Lifetime Value Prediction
-- Revenue Forecasting
+## Repository layout
 
----
+```text
+data/raw/          Downloaded source CSVs (ignored)
+data/processed/   SQL-exported snapshots (ignored)
+data/sample/      Small catalog sample committed for inspection
+sql/              Ordered SQL Server workflow
+notebooks/        EDA, feature review, and modeling
+src/              Reusable Python data, feature, training, and evaluation functions
+app/              Streamlit preview and optional inference form
+scripts/          Data download helper
+models/           Local model artifacts (ignored)
+tests/            Unit tests for data, preprocessing, splits, and metrics
+screenshots/      Reserved for project screenshots
+```
 
-## Classification Models
+## Team
 
-- Logistic Regression
-- Random Forest Classifier
-- Decision Tree Classifier
-- XGBoost Classifier
+Project team members and roles were not present in the repository files reviewed. Add the real names and roles here before publishing; no names are assumed.
 
-Used for:
+## Missing / TODO
 
-- Purchase Prediction
-- Customer Retention Analysis
-
----
-
-# 📊 Model Evaluation Metrics
-
-### Regression Metrics
-
-- MAE (Mean Absolute Error)
-- MSE (Mean Squared Error)
-- RMSE (Root Mean Squared Error)
-- R² Score
-
-### Classification Metrics
-
-- Accuracy
-- Precision
-- Recall
-- F1-Score
-- ROC-AUC
-
----
-
-# 📈 Business Impact
-
-The project provides direct business value by enabling organizations to:
-
-- Increase customer retention.
-- Improve marketing efficiency.
-- Identify high-value customers.
-- Reduce acquisition costs.
-- Improve revenue forecasting.
-- Personalize customer experiences.
-- Optimize business decision-making.
-
----
-
-# 🛠️ Technologies Used
-
-## Programming Language
-
-- Python
-
-## Data Analysis
-
-- Pandas
-- NumPy
-
-## Data Visualization
-
-- Matplotlib
-- Seaborn
-- Plotly
-
-## Machine Learning
-
-- Scikit-Learn
-- XGBoost
-
-## Dashboard Development
-
-- Streamlit
-- Power BI
-
-## Development Tools
-
-- Jupyter Notebook
-- VS Code
-- Git
-- GitHub
-
----
-
-# 📊 Results
-
-The developed models successfully identify customer purchasing behavior patterns and estimate future customer value, enabling businesses to make proactive and data-driven decisions.
-
-Key outcomes include:
-
-- Improved customer segmentation.
-- Accurate purchase likelihood prediction.
-- Valuable customer identification.
-- Enhanced business intelligence reporting.
-
----
-
-# 🚀 Future Enhancements
-
-Future improvements may include:
-
-- Deep Learning Models
-- Real-Time Customer Analytics
-- Recommendation Systems
-- Customer Churn Prediction
-- Cloud Deployment (Azure / AWS)
-- Automated Marketing Campaign Suggestions
-- Generative AI Assistant for Business Insights
-
----
-
-# 👨‍💻 Team Members
-
-**Graduation Project Team**
-
-- Team Member 1
-- Team Member 2
-- Team Member 3
-- Team Member 4
-- Team Member 5
-
----
-
-# 🎓 Academic Information
-
-**Department:** Artificial Intelligence & Data Analytics
-
-**Project Type:** Graduation Project
-
-**Academic Year:** 2025 – 2026
-
----
-
-# 📝 Conclusion
-
-The **E-Commerce Customer Value & Purchase Prediction** project demonstrates the power of Machine Learning in transforming raw transactional data into actionable business intelligence. By predicting customer value and future purchasing behavior, the system enables organizations to optimize marketing strategies, improve customer satisfaction, and drive sustainable growth.
-
-This project represents a practical implementation of Data Science, Artificial Intelligence, and Predictive Analytics in the e-commerce domain, highlighting the potential of modern AI technologies to solve real-world business challenges.
-
----
-
-## ⭐ If you found this project useful, consider giving it a star!
+- Download `customers.csv` and `transactions_train.csv`, then build and export the processed snapshot to run notebooks, app predictions, or end-to-end checks.
+- Re-run the chronological modeling workflow and record its actual test metrics; the saved results above are from the earlier random-split notebook.
+- Confirm the project authors, team member names, and license choice before adding a `LICENSE` file.
+- Check whether the static customer profile fields can be replaced with as-of-snapshot values to avoid using profile information that may have changed after each snapshot.
+- Confirm the intended deployment setup and screenshots if a hosted dashboard is part of the discussion.
