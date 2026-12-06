@@ -1,10 +1,30 @@
+# Python and virtual environments
 __pycache__/
-*.pyc
+*.py[cod]
 .ipynb_checkpoints/
-
+.venv/
 venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local credentials and secrets
 .env
+.env.*
+!.env.example
+kaggle.json
+**/kaggle.json
+.streamlit/secrets.toml
 
-models/trained_models/*.pkl
-
+# OS files
 .DS_Store
+Thumbs.db
+
+# Data and model artifacts
+data/raw/*
+data/processed/*
+!data/**/.gitkeep
+!data/sample/
+models/*
+!models/.gitkeep
+*.pkl
+*.joblib
