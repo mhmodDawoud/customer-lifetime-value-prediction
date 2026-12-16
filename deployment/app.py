@@ -22,7 +22,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-
+#the main customer class
 class Customer(BaseModel):
     age: Optional[float] = Field(None, ge=0, le=120)
     club_member_status: Optional[str] = None
